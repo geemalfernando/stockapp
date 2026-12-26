@@ -219,8 +219,9 @@ exports.getSales = async (req, res, next) => {
     // Transform data to match requirements format
     const transformedSales = sales.map(sale => ({
       _id: sale._id,
-      customerId: sale.customer._id,
-      customerName: sale.customer.name,
+      // A customer with no open bills can be deleted, but the sale stays.
+      customerId: sale.customer?._id ?? null,
+      customerName: sale.customer?.name ?? 'Deleted customer',
       items: sale.items,
       subtotal: sale.totalAmount + sale.discountAmount,
       discountAmount: sale.discountAmount,
