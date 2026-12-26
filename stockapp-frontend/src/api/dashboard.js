@@ -1,4 +1,4 @@
-import apiClient from '../api/ api';
+import apiClient from './client';
 // Fetch aggregated sales data for charts
 export const fetchSalesChartData = async () => {
   try {

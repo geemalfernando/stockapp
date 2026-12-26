@@ -1,5 +1,5 @@
 // src/api/billPhotos.js
-import apiClient from '../api/ api';
+import apiClient from './client';
 
 export const fetchBillPhotos = async (params) => {
   const { data } = await apiClient.get('/bill-photos', { params });

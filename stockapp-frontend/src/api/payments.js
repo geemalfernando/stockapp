@@ -1,5 +1,5 @@
 // src/api/payments.js
-import apiClient from '../api/ api';
+import apiClient from './client';
 
 export const recordPayment = async (paymentData) => {
   const response = await apiClient.post('/payments', paymentData);

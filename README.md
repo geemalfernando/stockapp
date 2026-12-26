@@ -125,7 +125,7 @@ stockapp-frontend/    React app
 
 ```bash
 cd stockapp-backend && npm test
-cd stockapp-frontend && CI=true npx react-scripts test --watchAll=false
+cd stockapp-frontend && npm test
 ```
 
 Backend tests use a temporary in-memory database and a temporary image folder, so they never touch your data.
