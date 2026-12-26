@@ -5,6 +5,7 @@ import { fetchInventoryItems, fetchLocations } from '../api/inventory';
 import { saveImageCopy } from '../api/billPhotos';
 import { fetchRestocks, recordRestock } from '../api/reports';
 import { Alert, Badge, Button, buttonClass, Card, EmptyState, Field, Input, PageHeader, PageLoading, Select, Table, Td, Th, useToast } from '../components/ui';
+import CsvActions from '../components/CsvActions';
 import { fillUnreadLines, parseBill } from '../utils/billParser';
 import { readBillText } from '../utils/billOcr';
 import { apiError, formatDay, locationName, money, plural } from '../utils/format';
@@ -139,23 +140,26 @@ const RestockPage = () => {
     <>
       <PageHeader
         title="Restock"
-        subtitle="Add a company order to your stock, from an image or by hand."
+        subtitle="Add a company order to your stock, from an image, a CSV file or by hand."
         action={(
+          <div className="flex flex-wrap gap-2">
+          <CsvActions type="restocks" />
           <label className={`${buttonClass()} cursor-pointer ${reading ? 'pointer-events-none opacity-50' : ''}`}>
             <Camera className="h-4 w-4" aria-hidden="true" /> {imageUrl ? 'Use another image' : 'Add order image'}
             <input type="file" accept="image/*" className="sr-only" aria-label="Choose order image" disabled={reading} onChange={(e) => { if (e.target.files[0]) readImage(e.target.files[0]); e.target.value = ''; }} />
           </label>
+          </div>
         )}
       />
       {fromSale.current && (
         <Alert tone="warning" className="mb-4">These items are what your sale needs. Enter the company and the cost, change the amounts to what you really received, then add them to stock. You will go back to the sale afterwards.</Alert>
       )}
-      {reading && <div role="status" className="mb-4 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2.5 text-sm text-sky-900">Reading the order... {progress}%</div>}
+      {reading && <div role="status" className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-3 py-2.5 text-sm text-sky-900">Reading the order... {progress}%</div>}
       {scanError && <Alert className="mb-4">{scanError}</Alert>}
       {imageUrl && scan && (
         <Card title="Check this against the order" className="mb-6">
           <div className="grid gap-5 md:grid-cols-3">
-            <a href={imageUrl} target="_blank" rel="noreferrer"><img src={imageUrl} alt="The order you added" className="max-h-72 w-full rounded-lg border border-slate-200 object-contain" /></a>
+            <a href={imageUrl} target="_blank" rel="noreferrer"><img src={imageUrl} alt="The order you added" className="max-h-72 w-full rounded-md border border-slate-200 object-contain" /></a>
             <div className="text-sm md:col-span-2">
               <p>Items filled in: <strong>{scan.items.length}</strong></p>
               {scan.billTotal !== null && <p className="mt-1">Total on the order: <strong className="tabular">{money(scan.billTotal)}</strong> {Math.abs(scan.billTotal - total) >= 0.01 && <Badge tone="warning">This restock is {money(total)}</Badge>}</p>}

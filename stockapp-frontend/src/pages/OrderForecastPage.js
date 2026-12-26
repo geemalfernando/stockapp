@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, Download } from 'lucide-react';
 import { fetchOrderForecast } from '../api/reports';
-import { Alert, Badge, Button, Card, EmptyState, Field, Input, PageHeader, PageLoading, Select, Stat, Table, Td, Th } from '../components/ui';
+import { Alert, Badge, Button, Card, EmptyState, Field, Input, PageHeader, PageLoading, Select, Stat, StatStrip, Table, Td, Th } from '../components/ui';
+import { datedName, downloadCsv } from '../utils/csv';
 import { apiError, money, plural } from '../utils/format';
 
 const SETTINGS_KEY = 'order-forecast-settings';
@@ -18,16 +19,10 @@ const loadSettings = () => {
   }
 };
 
-const downloadList = (rows) => {
-  const cell = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
-  const lines = [['Company', 'Item', 'Cases', 'Pieces per case', 'Pieces', 'Estimated cost'], ...rows.map((row) => [row.supplierName || '', row.name, row.orderCases, row.piecesPerCase, row.orderPieces, row.estimatedCost])];
-  const url = URL.createObjectURL(new Blob([lines.map((line) => line.map(cell).join(',')).join('\n')], { type: 'text/csv' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `order-list-${new Date().toLocaleDateString('en-CA')}.csv`;
-  link.click();
-  URL.revokeObjectURL(url);
-};
+const downloadList = (rows) => downloadCsv(datedName('order-list'), [
+  ['Company', 'Item', 'Cases', 'Pieces per case', 'Pieces', 'Estimated cost'],
+  ...rows.map((row) => [row.supplierName || '', row.name, row.orderCases, row.piecesPerCase, row.orderPieces, row.estimatedCost]),
+]);
 
 const OrderForecastPage = () => {
   const [settings, setSettings] = useState(loadSettings);
@@ -70,12 +65,12 @@ const OrderForecastPage = () => {
           {plural(rough, 'item')} {rough === 1 ? 'has' : 'have'} under 8 weeks of sales, or sales in under 4 of them, so {rough === 1 ? 'its figure is a rough guess' : 'those figures are rough guesses'}. Use your own judgement until more bills are entered.
         </Alert>
       )}
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <StatStrip>
         <Stat label="Items to order" value={toOrder.length} tone={toOrder.some((row) => row.status === 'urgent') ? 'danger' : 'default'} note={`${toOrder.filter((row) => row.status === 'urgent').length} urgent`} />
         <Stat label="Estimated cost" value={money(toOrder.reduce((sum, row) => sum + row.estimatedCost, 0))} note="Latest cost, or selling price if none" />
         <Stat label="Rough guesses" value={rough} tone={rough ? 'warning' : 'default'} />
         <Stat label="No sales yet" value={noSales} note="Not forecast" />
-      </div>
+      </StatStrip>
       <Card title="Settings" className="mb-6">
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Days for an order to arrive" hint="From ordering to stock in hand"><Input type="number" min="0" max="90" value={settings.leadDays} onChange={change('leadDays')} /></Field>
@@ -98,7 +93,7 @@ const OrderForecastPage = () => {
                 const [tone, label] = STATUS[row.status];
                 return (
                   <tr key={row.name} className="hover:bg-slate-50">
-                    <Td><Link to={`/stock/items/${encodeURIComponent(row.name)}`} className="font-medium text-brand-700 hover:underline">{row.name}</Link><div className="text-xs text-slate-500">{row.supplierName || 'No company yet'}{row.confidence === 'rough' ? ` · ${plural(row.weeksOfHistory, 'week')} of sales` : ''}</div></Td>
+                    <Td><Link to={`/stock/items/${encodeURIComponent(row.name)}`} className="font-medium text-brand-700 hover:underline">{row.name}</Link><div className="text-xs text-slate-500">{row.supplierName || 'No company yet'}{row.confidence === 'rough' ? `, ${plural(row.weeksOfHistory, 'week')} of sales` : ''}</div></Td>
                     <Td><span className="flex flex-wrap gap-1"><Badge tone={tone}>{label}</Badge>{row.confidence === 'rough' && <Badge>Rough guess</Badge>}</span></Td>
                     <Td align="right">{row.stock}</Td>
                     <Td align="right">{row.status === 'no-sales' ? '-' : row.perWeek}</Td>

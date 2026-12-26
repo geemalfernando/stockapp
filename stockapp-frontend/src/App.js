@@ -15,6 +15,7 @@ import BillPhotosPage from './pages/BillPhotosPage';
 import OrderForecastPage from './pages/OrderForecastPage';
 import InventoryPage from './pages/InventoryPage';
 import StockTransferPage from './pages/StockTransferPage';
+import ImportPage from './pages/ImportPage';
 import NotFoundPage from './pages/NotFoundPage';
 
 function App() {
@@ -36,6 +37,7 @@ function App() {
             <Route path="/stock/forecast" element={<OrderForecastPage />} />
             <Route path="/stock/receive" element={<RestockPage />} />
             <Route path="/stock/transfer" element={<StockTransferPage />} />
+            <Route path="/import" element={<ImportPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </Layout>

@@ -4,7 +4,8 @@ import { Link } from 'react-router-dom';
 import { addCustomer, deleteCustomer, updateCustomer } from '../api/customers';
 import { fetchCustomerSummaries } from '../api/reports';
 import { RankBars } from '../components/charts';
-import { Alert, Badge, Button, Card, EmptyState, Input, Modal, PageHeader, PageLoading, Stat, Table, Td, Th, useToast } from '../components/ui';
+import CsvActions from '../components/CsvActions';
+import { Alert, Badge, Button, Card, EmptyState, Input, Modal, PageHeader, PageLoading, Stat, StatStrip, Table, Td, Th, useToast } from '../components/ui';
 import CustomerForm from '../components/sales/CustomerForm';
 import { apiError, formatDay, money } from '../utils/format';
 
@@ -47,22 +48,27 @@ const CustomersPage = () => {
     }
   };
 
-  const addButton = <Button onClick={() => setEditing({})}><Plus className="h-4 w-4" aria-hidden="true" /> Add customer</Button>;
+  const addButton = (
+    <div className="flex flex-wrap gap-2">
+      <CsvActions type="customers" name="customers" disabled={!customers?.length} rows={() => customers} />
+      <Button onClick={() => setEditing({})}><Plus className="h-4 w-4" aria-hidden="true" /> Add customer</Button>
+    </div>
+  );
   if (!customers) return <><PageHeader title="Customers" action={addButton} />{error ? <Alert>{error}</Alert> : <PageLoading />}</>;
 
-  const shown = customers.filter((c) => `${c.name} ${c.phone || ''}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const shown = customers.filter((c) => `${c.name} ${c.phone || ''} ${c.outletId || ''} ${c.address || ''}`.toLowerCase().includes(search.trim().toLowerCase()));
   const unset = customers.filter((c) => !c.customerType).length;
 
   return (
     <>
       <PageHeader title="Customers" subtitle={`${customers.length} in total`} action={addButton} />
       <div className="mb-6 grid gap-3 lg:grid-cols-3">
-        <div className="grid gap-3 sm:grid-cols-2 lg:col-span-2">
+        <StatStrip columns="grid-cols-2" className="content-stretch lg:col-span-2">
           <Stat label="Total sales" value={money(customers.reduce((sum, c) => sum + c.totalSales, 0))} />
           <Stat label="Customers owe" value={money(customers.reduce((sum, c) => sum + c.owed, 0))} note={`${customers.filter((c) => c.owed > 0).length} with open bills`} />
           <Stat label="Bought something" value={customers.filter((c) => c.bills > 0).length} note={`of ${customers.length} customers`} />
           <Stat label="No bills yet" value={customers.filter((c) => c.bills === 0).length} />
-        </div>
+        </StatStrip>
         <Card title="Top customers">
           {customers.some((c) => c.totalSales > 0) ? <RankBars rows={[...customers].filter((c) => c.totalSales > 0).sort((a, b) => b.totalSales - a.totalSales).slice(0, 5).map((c) => ({ key: c._id, label: c.name, value: c.totalSales }))} format={money} /> : <p className="text-sm text-slate-500">No sales yet.</p>}
         </Card>
@@ -70,7 +76,7 @@ const CustomersPage = () => {
       {unset > 0 && <Alert tone="warning" className="mb-4">{unset} customer{unset === 1 ? ' has' : 's have'} no type set. Edit them to choose how they usually pay.</Alert>}
       <div className="relative mb-3 sm:max-w-xs">
         <Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" aria-hidden="true" />
-        <Input className="pl-9" placeholder="Search name or phone" aria-label="Search customers" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <Input className="pl-9" placeholder="Search name, phone or address" aria-label="Search customers" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
       <Card flush>
         {shown.length === 0 ? (

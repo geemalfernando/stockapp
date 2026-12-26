@@ -88,7 +88,14 @@ const SalesEntryPage = () => {
 
   // Stock is held per location; the picker shows each item once, then its locations.
   const itemNames = useMemo(() => [...new Set(stock.map((s) => s.name))].sort((a, b) => a.localeCompare(b)), [stock]);
-  const lineLocations = stock.filter((s) => s.name === line.name && s.quantity > 0);
+  const lineLocations = stock.filter((s) => s.name.toLowerCase() === line.name.trim().toLowerCase() && s.quantity > 0);
+  const lineKnown = stock.some((s) => s.name.toLowerCase() === line.name.trim().toLowerCase());
+
+  // When only one place has the item, pick it straight away.
+  const chooseItem = (name) => {
+    const places = stock.filter((s) => s.name.toLowerCase() === name.trim().toLowerCase() && s.quantity > 0);
+    setLine({ ...EMPTY_LINE, name, stockId: places.length === 1 ? places[0]._id : '' });
+  };
   const lineStock = stock.find((s) => s._id === line.stockId);
 
   // Paid and free lines of one stock record share its quantity.
@@ -312,12 +319,12 @@ const SalesEntryPage = () => {
       <PageHeader title="New sale" subtitle="Fill this in by hand, or add a bill image to fill it in for you." action={billInput} />
 
       {photo && <p className="mb-4 text-sm text-slate-600">Photo from <strong className="capitalize">{photo.agency}</strong>, sent for {photo.billDate}. After you confirm, it moves to Entered.</p>}
-      {reading && <div role="status" className="mb-4 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2.5 text-sm text-sky-900">Reading the bill... {scanProgress}%</div>}
+      {reading && <div role="status" className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-3 py-2.5 text-sm text-sky-900">Reading the bill... {scanProgress}%</div>}
       {scanError && <Alert className="mb-4">{scanError}</Alert>}
       {billImageUrl && scanResult && (
         <Card title="Check this against the bill" className="mb-6">
           <div className="grid gap-5 md:grid-cols-3">
-            <a href={billImageUrl} target="_blank" rel="noreferrer" className="block"><img src={billImageUrl} alt="The bill you added" className="max-h-72 w-full rounded-lg border border-slate-200 object-contain" /></a>
+            <a href={billImageUrl} target="_blank" rel="noreferrer" className="block"><img src={billImageUrl} alt="The bill you added" className="max-h-72 w-full rounded-md border border-slate-200 object-contain" /></a>
             <div className="text-sm md:col-span-2">
               <dl className="grid gap-2 sm:grid-cols-2">
                 <div><dt className="text-slate-500">Customer</dt><dd className="font-medium">{scanResult.customer ? scanResult.customer.name : (scanResult.customerName ? (
@@ -337,14 +344,14 @@ const SalesEntryPage = () => {
               {scanResult.unread.length > 0 && (
                 <div className="mt-3"><p className="font-medium text-slate-700">Lines not matched to your stock</p><ul className="mt-1 list-disc space-y-1 pl-5 text-slate-700">{scanResult.unread.map((text) => <li key={text}>{text}</li>)}</ul></div>
               )}
-              <details className="mt-3 text-slate-500"><summary className="cursor-pointer">Text read from the image</summary><pre className="mt-2 whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-xs">{billText}</pre></details>
+              <details className="mt-3 text-slate-500"><summary className="cursor-pointer">Text read from the image</summary><pre className="mt-2 whitespace-pre-wrap rounded-md bg-slate-50 p-3 text-xs">{billText}</pre></details>
             </div>
           </div>
         </Card>
       )}
 
       {missingStock.length > 0 && (
-        <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+        <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
           <div>
             <p className="font-semibold">{missingStock.length === 1 ? '1 item does' : `${missingStock.length} items do`} not have enough stock</p>
             <p className="mt-0.5">A sale only takes stock out, so this stock has to come in through Restock first. Your sale is not saved yet.</p>
@@ -375,14 +382,12 @@ const SalesEntryPage = () => {
           <Card title="Items" flush>
             <form onSubmit={handleAddLine} className="grid grid-cols-2 items-end gap-3 border-b border-slate-200 p-5 md:grid-cols-12">
               <Field label="Item" className="col-span-2 md:col-span-4">
-                <Select value={line.name} onChange={(e) => setLine({ ...EMPTY_LINE, name: e.target.value })}>
-                  <option value="">Select an item</option>
-                  {itemNames.map((name) => <option key={name} value={name}>{name}</option>)}
-                </Select>
+                <Input list="sale-items" autoComplete="off" placeholder="Type to find an item" value={line.name} onChange={(e) => chooseItem(e.target.value)} />
               </Field>
+              <datalist id="sale-items">{itemNames.map((name) => <option key={name} value={name} />)}</datalist>
               <Field label="From" className="col-span-2 md:col-span-3">
-                <Select value={line.stockId} disabled={!line.name} onChange={(e) => setLine({ ...line, stockId: e.target.value })}>
-                  <option value="">{line.name && lineLocations.length === 0 ? 'Out of stock' : 'Select location'}</option>
+                <Select value={line.stockId} disabled={!lineKnown} onChange={(e) => setLine({ ...line, stockId: e.target.value })}>
+                  <option value="">{lineKnown && lineLocations.length === 0 ? 'Out of stock' : 'Select location'}</option>
                   {lineLocations.map((s) => <option key={s._id} value={s._id}>{locationName(s.location)} ({stockText(s.cases, s.pieces)})</option>)}
                 </Select>
               </Field>
@@ -424,7 +429,7 @@ const SalesEntryPage = () => {
         <div className="ml-auto w-full min-w-0 lg:max-w-md">
           <Card title="Payment">
             <div className="grid gap-4">
-              <div className="grid grid-cols-3 rounded-lg border border-slate-300 p-0.5" role="group" aria-label="Payment method">
+              <div className="grid grid-cols-3 rounded-md border border-slate-300 p-0.5" role="group" aria-label="Payment method">
                 {METHODS.map(([value, label]) => (
                   <button key={value} type="button" aria-pressed={paymentMethod === value} onClick={() => setPaymentMethod(value)} className={`rounded-md py-1.5 text-sm font-medium ${paymentMethod === value ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{label}</button>
                 ))}

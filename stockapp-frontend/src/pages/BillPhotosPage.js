@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ImageOff, Images } from 'lucide-react';
 import { billPhotoUrl, fetchBillPhotoFile, fetchBillPhotos, setBillPhotoStatus } from '../api/billPhotos';
-import { Alert, Badge, Button, Card, EmptyState, PageHeader, PageLoading, Stat, useToast } from '../components/ui';
+import { Alert, Badge, Button, Card, EmptyState, PageHeader, PageLoading, Segments, Stat, StatStrip, useToast } from '../components/ui';
 import { apiError, plural } from '../utils/format';
 
 const AGENCIES = [['', 'All agencies'], ['piliyandala', 'Piliyandala'], ['katubedda', 'Katubedda']];
@@ -10,14 +10,6 @@ const STATUSES = [['awaiting_approval', 'Late: needs OK'], ['pending', 'To enter
 const MESSAGES = { pending: 'Photo accepted.', rejected: 'Photo not accepted.', skipped: 'Photo skipped.' };
 const timeText = (date) => new Date(date).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const agencyName = (id) => AGENCIES.find(([key]) => key === id)?.[1] || id;
-
-const Tabs = ({ options, value, onChange, label }) => (
-  <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5" role="group" aria-label={label}>
-    {options.map(([key, text]) => (
-      <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)} className={`rounded-md px-3 py-1.5 text-sm font-medium ${value === key ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{text}</button>
-    ))}
-  </div>
-);
 
 const BillPhotosPage = () => {
   const navigate = useNavigate();
@@ -70,16 +62,16 @@ const BillPhotosPage = () => {
     <>
       <PageHeader title="Bill photos" subtitle="Photos sent by the agencies. Open one to enter it as a sale." action={<Button variant="secondary" onClick={load}>Refresh</Button>} />
       {error && <Alert className="mb-4">{error}</Alert>}
-      <div className="mb-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <StatStrip className="mb-3">
         <Stat label="Late: needs OK" value={late} tone={late ? 'danger' : 'default'} note="Sent after midnight" />
         <Stat label="Piliyandala to enter" value={waiting('piliyandala')} tone={waiting('piliyandala') ? 'warning' : 'default'} />
         <Stat label="Katubedda to enter" value={waiting('katubedda')} tone={waiting('katubedda') ? 'warning' : 'default'} />
         <Stat label="Photo storage used" value={`${(bytes / 1048576).toFixed(1)} MB`} />
-      </div>
+      </StatStrip>
       <p className="mb-6 break-all text-sm text-slate-500">Accepted images are saved on this computer in: <span className="font-medium text-slate-700">{result.imagesDir}</span></p>
       <div className="mb-3 flex flex-wrap gap-3">
-        <Tabs label="Agency" options={AGENCIES} value={agency} onChange={setAgency} />
-        <Tabs label="Status" options={STATUSES} value={status} onChange={setStatus} />
+        <Segments label="Agency" options={AGENCIES} value={agency} onChange={setAgency} />
+        <Segments label="Status" options={STATUSES} value={status} onChange={setStatus} />
       </div>
       {result.photos.length === 0 ? (
         <Card flush><EmptyState icon={status === 'pending' ? Images : ImageOff} title={status === 'pending' || status === 'awaiting_approval' ? 'No photos waiting' : 'Nothing here'} /></Card>
@@ -88,7 +80,7 @@ const BillPhotosPage = () => {
           <p className="mb-3 text-sm text-slate-500">{plural(result.photos.length, 'photo')}, oldest first</p>
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {result.photos.map((photo) => (
-              <li key={photo._id} className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
+              <li key={photo._id} className="flex flex-col overflow-hidden rounded-md border border-slate-300/80 bg-white">
                 <a href={billPhotoUrl(photo._id)} target="_blank" rel="noreferrer" className="block h-56 bg-slate-100">
                   <img src={billPhotoUrl(photo._id)} alt={`Bill from ${agencyName(photo.agency)}, ${photo.billDate}`} loading="lazy" className="h-full w-full object-contain" />
                 </a>
