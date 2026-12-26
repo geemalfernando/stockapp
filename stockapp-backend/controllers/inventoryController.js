@@ -76,6 +76,11 @@ exports.transferInventory = async (req, res, next) => {
       const error = new Error('Missing required fields: itemId, fromLocation, toLocation, quantity.');
       error.statusCode = 400; throw error;
     }
+    // Text is refused too: 10 + "5" is "105" in JavaScript.
+    if (!Number.isInteger(quantity)) {
+      const error = new Error('Quantity must be a whole number.');
+      error.statusCode = 400; throw error;
+    }
     const validLocations = InventoryItem.schema.path('location').enumValues;
     if (!validLocations.includes(fromLocation) || !validLocations.includes(toLocation)) {
         const error = new Error(`Invalid location provided. Valid locations are: ${validLocations.join(', ')}`);
@@ -97,6 +102,9 @@ exports.transferInventory = async (req, res, next) => {
       error.statusCode = 400; throw error;
     }
     sourceItem.quantity -= quantity;
+    // Set these before saving: the model calculates quantity from cases and pieces on every save.
+    sourceItem.cases = Math.floor(sourceItem.quantity / sourceItem.piecesPerCase);
+    sourceItem.pieces = sourceItem.quantity % sourceItem.piecesPerCase;
     await sourceItem.save({ session });
 
     // --- Find or Add to Destination Location ---
@@ -116,6 +124,8 @@ exports.transferInventory = async (req, res, next) => {
       destinationItem = await InventoryItem.create([{
         name: sourceItem.name,
         price: sourceItem.price,
+        mrp: sourceItem.mrp,
+        costPrice: sourceItem.costPrice,
         quantity: quantity,
         cases: Math.floor(quantity / sourceItem.piecesPerCase),
         pieces: quantity % sourceItem.piecesPerCase,
@@ -124,10 +134,6 @@ exports.transferInventory = async (req, res, next) => {
       }], { session });
       destinationItem = destinationItem[0]; // Extract from array returned by create with session
     }
-
-    sourceItem.cases = Math.floor(sourceItem.quantity / sourceItem.piecesPerCase);
-    sourceItem.pieces = sourceItem.quantity % sourceItem.piecesPerCase;
-    await sourceItem.save({ session });
 
     await session.commitTransaction();
     session.endSession();

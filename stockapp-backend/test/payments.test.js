@@ -55,6 +55,7 @@ before(async () => {
   app.use('/api/bill-photos', require('../routes/billPhotoRoutes'));
   app.use('/api/reports', require('../routes/reportRoutes'));
   app.use('/api/restocks', require('../routes/restockRoutes'));
+  app.use('/api/admin', require('../routes/adminRoutes'));
   app.use((err, req, res, next) => res.status(err.statusCode || 500).json({ success: false, message: err.message }));
   server = app.listen(0);
   base = `http://127.0.0.1:${server.address().port}`;
@@ -495,4 +496,29 @@ test('a photo the agency removed is moved aside, not deleted', async () => {
 test('a customer with open bills cannot be deleted', async () => {
   await sell(credit, 'credit');
   assert.equal((await call('DELETE', `/api/customers/${credit._id}`)).status, 409);
+});
+
+test('the sales history still works after a paid customer is deleted', async () => {
+  await sell(cash, 'cash');
+  assert.equal((await call('DELETE', `/api/customers/${cash._id}`)).status, 200);
+  const { status, body } = await call('GET', '/api/sales/history');
+  assert.equal(status, 200);
+  assert.equal(body.data[0].customerName, 'Deleted customer');
+});
+
+const transfer = (quantity) => call('POST', '/api/admin/inventory/transfer', { itemId: item._id, fromLocation: 'storeA', toLocation: 'storeB', quantity });
+
+test('a transfer moves stock without changing the total, and keeps the MRP and cost', async () => {
+  await InventoryItem.updateOne({ _id: item._id }, { mrp: 120, costPrice: 80 });
+  assert.equal((await transfer(10)).status, 200);
+  assert.equal((await transfer(5)).status, 200);
+  const moved = await InventoryItem.findOne({ location: 'storeB' });
+  assert.deepEqual([moved.quantity, moved.cases, moved.pieces, moved.mrp, moved.costPrice], [15, 1, 5, 120, 80]);
+  assert.equal((await InventoryItem.findById(item._id)).quantity, 985);
+});
+
+test('a transfer refuses text and half pieces, and changes nothing', async () => {
+  await transfer(10);
+  for (const bad of ['5', 1.5, null, -1]) assert.equal((await transfer(bad)).status, 400);
+  assert.equal((await InventoryItem.findOne({ location: 'storeB' })).quantity, 10);
 });
