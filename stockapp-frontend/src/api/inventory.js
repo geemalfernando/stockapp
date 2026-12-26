@@ -53,3 +53,9 @@ export const addInventoryItem = async (itemData) => {
   const response = await apiClient.post('/admin/inventory', itemData);
   return response.data.data;
 };
+
+// Moves many items in one go. Either all of them move or none do.
+export const transferMany = async (transfer) => {
+  const response = await apiClient.post('/inventory/transfer-many', transfer);
+  return response.data.data;
+};

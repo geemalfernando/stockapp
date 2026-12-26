@@ -20,6 +20,9 @@ export const daysFromToday = (date) => {
 export const locationName = (location) =>
   String(location || '').replace(/^([a-z]+)([A-Z0-9]+)$/, (_, word, id) => `${word[0].toUpperCase()}${word.slice(1)} ${id}`);
 
+// An item with fewer pieces than this in one place counts as low.
+export const LOW_STOCK_PIECES = 10;
+
 export const stockText = (cases, pieces) => `${cases || 0} cs, ${pieces || 0} pcs`;
 
 export const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
