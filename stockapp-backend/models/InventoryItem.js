@@ -54,7 +54,7 @@ const InventoryItemSchema = new mongoose.Schema({
   timestamps: true
 });
 
-InventoryItemSchema.pre('validate', function(next) {
+InventoryItemSchema.pre('validate', function() {
   if (this.cases === undefined || this.cases === null) {
     this.cases = 0;
   }
@@ -66,8 +66,6 @@ InventoryItemSchema.pre('validate', function(next) {
   if (this.piecesPerCase && Number.isInteger(this.cases) && Number.isInteger(this.pieces)) {
     this.quantity = (this.cases * this.piecesPerCase) + this.pieces;
   }
-
-  next();
 });
 
 InventoryItemSchema.index({ location: 1, name: 1 }); // Index on location and name
