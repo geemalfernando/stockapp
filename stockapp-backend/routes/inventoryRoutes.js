@@ -2,6 +2,7 @@
 const express = require('express');
 const {
   transferInventory,
+  transferMany,
   getInventoryByLocation,
   getAllInventory,
   getLocations
@@ -17,5 +18,6 @@ router.get('/:location', getInventoryByLocation);
 
 // Only admins can transfer inventory
 router.post('/transfer', transferInventory);
+router.post('/transfer-many', transferMany);
 
 module.exports = router;

@@ -2,11 +2,19 @@
 
 Inventory, sales and credit management for a distribution business with cash and credit customers, cheque payments and paper bills.
 
-StockApp reads photos of printed bills into editable sales, tracks what each customer owes, tells you which cheques to deposit today, and forecasts what to order next.
+StockApp brings in your lists from Excel as CSV files, reads photos of printed bills into editable sales, tracks what each customer owes, tells you which cheques to deposit today, and forecasts what to order next.
 
 > **Runs on your own computer.** The app has no sign-in, so its API only accepts connections from the same computer. Add login before putting it on a network or online.
 
 ## Features
+
+### CSV import and download
+- Import stock, customers, sales bills, company orders and old unpaid bills from CSV files, or paste rows from Excel
+- Works out which column is which, even with other headings, title rows, semicolons or `Rs. 1,250.00` amounts, and remembers your choice for next time
+- **Check first, save after.** You see what is new, what changes and which rows have a problem before anything is saved
+- One file is saved completely or not at all. You can leave out problem rows and download them to fix
+- Warns if the same file was already imported, and skips bills that are already in StockApp
+- Download stock, customers, sales and unpaid bills as CSV, edit in Excel, and import the same file back
 
 ### Sales and bills
 - Enter sales by hand, or add a bill photo and check the details it fills in
@@ -24,7 +32,9 @@ StockApp reads photos of printed bills into editable sales, tracks what each cus
 ### Stock
 - **Sales only take stock out, and restocks add it.** A sale that needs more than you have stops and offers to restock first
 - Restock from a company invoice image or by hand, creating new items with MRP, cost and pack size
-- Transfers between locations, and count corrections
+- The home page shows how full each store and lorry is, and the stock page shows every item across all of them
+- Load a lorry with many items at once, or bring everything back in the evening. If one item is short, nothing moves
+- Count corrections
 - A page for each item with stock by location, monthly sales and receipts, top buyers and full history
 
 ### Customers and reports
@@ -110,15 +120,15 @@ Open http://localhost:3000. The first bill scan needs internet to download the O
 
 ```text
 stockapp-backend/     Express API
-  controllers/        Sales, payments, restocks, reports
+  controllers/        Sales, payments, restocks, imports, reports
   models/             Database schemas
   routes/             API routes
-  utils/              Billing, forecast, image folders
-  test/               API and forecast tests
+  utils/              Billing, forecast, CSV import rules, image folders
+  test/               API, import and forecast tests
 stockapp-frontend/    React app
   src/pages/          One file per screen
   src/components/     Layout, shared UI, charts
-  src/utils/          Bill reader and OCR
+  src/utils/          CSV files, bill reader and OCR
 ```
 
 ## Tests
@@ -132,6 +142,8 @@ Backend tests use a temporary in-memory database and a temporary image folder, s
 
 ## Known limits
 
+- CSV files can have up to 5,000 rows each. Excel files (`.xlsx`) must be saved as CSV first.
+- An import cannot be undone with one button, so read the check before you press import.
 - Bill reading is built for one printed invoice layout. Handwritten bills need entering by hand.
 - Forecasts need about 8 weeks of sales to be useful, and do not yet account for seasons or for orders on the way.
 - Transfers and count corrections change stock but do not appear in an item's history.

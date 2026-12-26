@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Landmark } from 'lucide-react';
 import { fetchChequeTracker, updateChequeStatus } from '../api/payments';
-import { Alert, Badge, Button, Card, EmptyState, Field, Input, Modal, PageHeader, PageLoading, Stat, Table, Td, Th, useToast } from '../components/ui';
+import { Alert, Badge, Button, Card, EmptyState, Field, Input, Modal, PageHeader, PageLoading, Stat, StatStrip, Table, Td, Th, useToast } from '../components/ui';
 import { apiError, daysFromToday, formatDay, money, plural } from '../utils/format';
 
 const SECTIONS = [
@@ -105,12 +105,12 @@ const ChequeTrackerPage = () => {
     <>
       <PageHeader title="Cheques" subtitle="A cheque counts as paid only after it clears." />
       {error && <Alert className="mb-4">{error}</Alert>}
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <StatStrip>
         <Stat label="To deposit now" value={money(total(toDeposit))} note={plural(toDeposit.length, 'cheque')} tone={tracker.missed.length ? 'danger' : toDeposit.length ? 'warning' : 'default'} />
         <Stat label="At the bank" value={money(total(tracker.deposited))} note={plural(tracker.deposited.length, 'cheque')} />
         <Stat label="Upcoming" value={money(total(tracker.upcoming))} note={plural(tracker.upcoming.length, 'cheque')} />
         <Stat label="Bounced" value={money(total(tracker.bounced))} note={plural(tracker.bounced.length, 'cheque')} tone={tracker.bounced.length ? 'danger' : 'default'} />
-      </div>
+      </StatStrip>
       <div className="grid gap-6">
         {active.length === 0 && tracker.cleared.length === 0 && (
           <Card flush><EmptyState icon={Landmark} title="No cheques yet">Cheques from sales and bill payments will appear here.</EmptyState></Card>
@@ -121,7 +121,7 @@ const ChequeTrackerPage = () => {
           </Card>
         ))}
         {tracker.cleared.length > 0 && (
-          <details className="rounded-xl border border-slate-200 bg-white">
+          <details className="rounded-md border border-slate-300/80 bg-white">
             <summary className="cursor-pointer px-5 py-3 text-sm font-semibold text-slate-900">Cleared ({tracker.cleared.length})</summary>
             <ChequeTable cheques={tracker.cleared} sectionKey="cleared" onChange={handleChange} busyId={busyId} />
           </details>

@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowLeftRight, Boxes, PackagePlus, Plus, Search } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Boxes, Plus, Search, Truck } from 'lucide-react';
 import { addInventoryItem, fetchInventoryItems, fetchLocations } from '../api/inventory';
 import { fetchItemSummaries } from '../api/reports';
-import { Alert, Badge, Button, buttonClass, Card, EmptyState, Field, Input, Modal, PageHeader, PageLoading, Select, Stat, Table, Td, Th, useToast } from '../components/ui';
-import { apiError, locationName, money, plural, stockText } from '../utils/format';
+import CsvActions from '../components/CsvActions';
+import { Alert, Badge, Button, buttonClass, Card, EmptyState, Field, Input, Modal, PageHeader, PageLoading, Select, Stat, StatStrip, Table, Td, Th, useToast } from '../components/ui';
+import { apiError, locationName, LOW_STOCK_PIECES, money, plural, stockText } from '../utils/format';
 
-const LOW_STOCK_PIECES = 10;
 const EMPTY_ITEM = { name: '', price: '', mrp: '', cases: '', pieces: '', piecesPerCase: '', location: '' };
 
 const AddItemModal = ({ stock, locations, onClose, onAdded }) => {
@@ -74,6 +74,14 @@ const AddItemModal = ({ stock, locations, onClose, onAdded }) => {
   );
 };
 
+// How much of one item is in one place. A dash means it was never kept there.
+const PlaceCell = ({ records, piecesPerCase }) => {
+  if (records.length === 0) return <Td align="right" className="text-slate-400">-</Td>;
+  const quantity = records.reduce((sum, record) => sum + record.quantity, 0);
+  const tone = quantity === 0 ? 'text-red-700' : quantity < LOW_STOCK_PIECES ? 'text-amber-800' : 'text-slate-700';
+  return <Td align="right" className={`whitespace-nowrap ${tone}`}>{quantity === 0 ? 'Out' : stockText(Math.floor(quantity / piecesPerCase), quantity % piecesPerCase)}</Td>;
+};
+
 const InventoryPage = () => {
   const toast = useToast();
   const [stock, setStock] = useState(null);
@@ -81,7 +89,9 @@ const InventoryPage = () => {
   const [locations, setLocations] = useState([]);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
-  const [locationFilter, setLocationFilter] = useState('');
+  const [params, setParams] = useSearchParams();
+  const locationFilter = params.get('location') || '';
+  const setLocationFilter = (location) => setParams(location ? { location } : {}, { replace: true });
   const [sortBy, setSortBy] = useState('name');
   const [adding, setAdding] = useState(false);
 
@@ -112,26 +122,27 @@ const InventoryPage = () => {
 
   const actions = (
     <div className="flex flex-wrap gap-2">
-      <Link to="/stock/transfer" className={buttonClass('secondary')}><ArrowLeftRight className="h-4 w-4" aria-hidden="true" /> Transfer</Link>
-      <Link to="/stock/receive" className={buttonClass('secondary')}><PackagePlus className="h-4 w-4" aria-hidden="true" /> Restock</Link>
+      <CsvActions type="stock" name="stock" disabled={!stock?.length} rows={() => stock.filter((record) => !locationFilter || record.location === locationFilter).map((record) => ({ ...record, quantity: '', location: locationName(record.location) }))} />
+      <Link to={`/stock/transfer${locationFilter ? `?from=${locationFilter}` : ''}`} className={buttonClass('secondary')}><Truck className="h-4 w-4" aria-hidden="true" /> Load a lorry</Link>
       <Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" aria-hidden="true" /> Add stock</Button>
     </div>
   );
 
-  if (!stock) return <><PageHeader title="Stock" />{error ? <Alert>{error}</Alert> : <PageLoading />}</>;
+  if (!stock) return <><PageHeader title="Stores and lorries" />{error ? <Alert>{error}</Alert> : <PageLoading />}</>;
 
   const value = stock.reduce((sum, s) => sum + s.price * s.quantity, 0);
   const low = items.filter((item) => item.stock > 0 && item.stock < LOW_STOCK_PIECES).length;
   const out = items.filter((item) => item.stock === 0).length;
+  const places = locationFilter ? [locationFilter] : locations;
 
   return (
     <>
-      <PageHeader title="Stock" action={actions} subtitle={`${items.length} items in ${plural(new Set(stock.map((s) => s.location)).size, 'location')}`} />
-      <div className="mb-6 grid gap-3 sm:grid-cols-3">
+      <PageHeader title="Stores and lorries" action={actions} subtitle={`${items.length} items in ${plural(new Set(stock.map((s) => s.location)).size, 'location')}`} />
+      <StatStrip columns="sm:grid-cols-3">
         <Stat label="Stock value" value={money(value)} />
         <Stat label="Low stock" value={plural(low, 'item')} tone={low ? 'warning' : 'default'} note={`Under ${LOW_STOCK_PIECES} pieces`} />
         <Stat label="Out of stock" value={plural(out, 'item')} tone={out ? 'danger' : 'default'} />
-      </div>
+      </StatStrip>
       <div className="mb-3 grid gap-3 sm:grid-cols-3">
         <Field label="Item">
           <div className="relative">
@@ -156,16 +167,16 @@ const InventoryPage = () => {
       </div>
       <Card flush>
         {shown.length === 0 ? (
-          <EmptyState icon={Boxes} title={stock.length ? 'No stock matches' : 'No stock yet'}>{stock.length ? 'Try another search.' : 'Add your first item to get started.'}</EmptyState>
+          <EmptyState icon={Boxes} title={stock.length ? 'No stock matches' : 'No stock yet'}>{stock.length ? 'Try another search.' : 'Add your first item, or import your list from Excel.'}</EmptyState>
         ) : (
           <Table>
-            <thead><tr><Th>Item</Th><Th>Where</Th><Th>In stock</Th><Th>Level</Th><Th align="right">MRP</Th><Th align="right">Price</Th><Th align="right">Sold</Th><Th align="right">Received</Th></tr></thead>
+            <thead><tr><Th>Item</Th>{places.map((place) => <Th key={place} align="right">{locationName(place)}</Th>)}<Th align="right">Total</Th><Th>Level</Th><Th align="right">MRP</Th><Th align="right">Price</Th><Th align="right">Sold</Th><Th align="right">Received</Th></tr></thead>
             <tbody>
               {shown.map((item) => (
                 <tr key={item.name} className="hover:bg-slate-50">
                   <Td><Link to={`/stock/items/${encodeURIComponent(item.name)}`} className="font-medium text-brand-700 hover:underline">{item.name}</Link><div className="text-xs text-slate-500">{item.piecesPerCase} per case</div></Td>
-                  <Td className="text-xs text-slate-600">{item.locations.map((l) => <div key={l._id} className="whitespace-nowrap">{locationName(l.location)}: {stockText(l.cases, l.pieces)}</div>)}</Td>
-                  <Td className="tabular whitespace-nowrap">{stockText(Math.floor(item.stock / item.piecesPerCase), item.stock % item.piecesPerCase)}<div className="text-xs text-slate-500">{item.stock} pieces</div></Td>
+                  {places.map((place) => <PlaceCell key={place} records={item.locations.filter((l) => l.location === place)} piecesPerCase={item.piecesPerCase} />)}
+                  <Td align="right" className="whitespace-nowrap font-medium">{stockText(Math.floor(item.stock / item.piecesPerCase), item.stock % item.piecesPerCase)}<div className="text-xs font-normal text-slate-500">{plural(item.stock, 'piece')}</div></Td>
                   <Td>{item.stock === 0 ? <Badge tone="danger">Out</Badge> : item.stock < LOW_STOCK_PIECES ? <Badge tone="warning">Low</Badge> : <Badge tone="good">OK</Badge>}</Td>
                   <Td align="right" className="whitespace-nowrap text-slate-600">{item.mrp ? money(item.mrp) : '-'}</Td>
                   <Td align="right" className="whitespace-nowrap text-slate-600">{money(item.price)}</Td>

@@ -1,16 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Boxes, Camera, Images, CheckCircle2, Landmark, PackagePlus, PencilLine, Receipt } from 'lucide-react';
+import { Boxes, Camera, Images, CheckCircle2, Landmark, Receipt, ShoppingCart, Truck } from 'lucide-react';
 import { fetchCreditCustomerSummary } from '../api/dashboard';
 import { fetchBillPhotos } from '../api/billPhotos';
-import { fetchInventoryItems } from '../api/inventory';
+import { fetchCustomers } from '../api/customers';
+import { fetchInventoryItems, fetchLocations } from '../api/inventory';
 import { fetchChequeTracker } from '../api/payments';
 import { fetchDueBills, fetchOverdueBills, fetchSalesHistory } from '../api/sales';
 import { BarChart } from '../components/charts';
-import { Alert, Button, buttonClass, Card, EmptyState, PageHeader, PageLoading, Stat } from '../components/ui';
-import { daysFromToday, formatDay, localDayKey, locationName, money, plural } from '../utils/format';
+import LoadingBays from '../components/LoadingBays';
+import { Alert, Button, buttonClass, Card, EmptyState, PageHeader, PageLoading, Stat, StatStrip } from '../components/ui';
+import { daysFromToday, formatDay, localDayKey, locationName, LOW_STOCK_PIECES, money, plural } from '../utils/format';
 
-const LOW_STOCK_PIECES = 10;
 const CHART_DAYS = 14;
 
 const SalesChart = ({ sales }) => {
@@ -35,7 +36,7 @@ const SalesChart = ({ sales }) => {
 const TaskRow = ({ to, icon: Icon, tone, title, detail, amount }) => (
   <li>
     <Link to={to} className="flex items-center gap-3 px-5 py-3 hover:bg-slate-50">
-      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${tone}`}><Icon className="h-4 w-4" aria-hidden="true" /></span>
+      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${tone}`}><Icon className="h-4 w-4" aria-hidden="true" /></span>
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-medium text-slate-900">{title}</span>
         <span className="block truncate text-xs text-slate-500">{detail}</span>
@@ -44,6 +45,28 @@ const TaskRow = ({ to, icon: Icon, tone, title, detail, amount }) => (
     </Link>
   </li>
 );
+
+// Shown until there is stock and at least one customer.
+const GetStarted = ({ hasStock, hasCustomers }) => {
+  const steps = [
+    { done: hasStock, to: '/import?type=stock', title: 'Import your stock', detail: 'Items, prices and the count in each store and lorry' },
+    { done: hasCustomers, to: '/import?type=customers', title: 'Import your customers', detail: 'Shop names, phone numbers and credit days' },
+    { done: false, to: '/import?type=openbills', title: 'Import old unpaid bills', detail: 'What shops already owe you. Skip this if there are none' },
+  ];
+  return (
+    <Card title="Set up StockApp from your Excel files" flush className="mb-6">
+      <ol className="divide-y divide-slate-100">
+        {steps.map(({ done, to, title, detail }, index) => (
+          <li key={to} className="flex items-center gap-4 px-5 py-3">
+            <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded font-head font-semibold ${done ? 'bg-emerald-100 text-emerald-800' : 'bg-signal-400 text-brand-950'}`}>{done ? <CheckCircle2 className="h-4 w-4" aria-label="Done" /> : index + 1}</span>
+            <span className="min-w-0 flex-1"><span className="block text-sm font-medium text-slate-900">{title}</span><span className="block text-xs text-slate-600">{detail}</span></span>
+            {!done && <Link to={to} className={buttonClass('secondary', 'sm')}>Import CSV</Link>}
+          </li>
+        ))}
+      </ol>
+    </Card>
+  );
+};
 
 const sum = (rows, field) => rows.reduce((total, row) => total + (row[field] || 0), 0);
 const RED = 'bg-red-100 text-red-700';
@@ -58,9 +81,9 @@ const HomePage = () => {
   useEffect(() => {
     const load = async () => {
       const results = await Promise.allSettled([
-        fetchSalesHistory(), fetchChequeTracker(), fetchDueBills(), fetchOverdueBills(), fetchInventoryItems(), fetchCreditCustomerSummary(), fetchBillPhotos({ status: 'pending' }),
+        fetchSalesHistory(), fetchChequeTracker(), fetchDueBills(), fetchOverdueBills(), fetchInventoryItems(), fetchCreditCustomerSummary(), fetchBillPhotos({ status: 'pending' }), fetchLocations(), fetchCustomers(),
       ]);
-      const [sales, cheques, due, overdue, stock, owing, photos] = results.map((r) => (r.status === 'fulfilled' ? r.value : null));
+      const [sales, cheques, due, overdue, stock, owing, photos, locations, customers] = results.map((r) => (r.status === 'fulfilled' ? r.value : null));
       setFailed(results.some((r) => r.status === 'rejected'));
       setData({
         sales: sales || [],
@@ -69,6 +92,9 @@ const HomePage = () => {
         overdue: overdue || [],
         stock: stock || [],
         owing: owing || [],
+        locations: locations || [],
+        customers,
+        stockLoaded: Boolean(stock),
         photos: photos?.photos || [],
         latePhotos: (photos?.counts || []).filter((row) => row.status === 'awaiting_approval').reduce((sum, row) => sum + row.count, 0),
       });
@@ -85,17 +111,17 @@ const HomePage = () => {
   const billActions = (
     <div className="flex flex-wrap gap-2">
       <input ref={fileInput} type="file" accept="image/*" className="hidden" aria-label="Bill image" onChange={handleBillChosen} />
-      <Button onClick={() => fileInput.current.click()}><Camera className="h-4 w-4" aria-hidden="true" /> Add bill image</Button>
-      <Link to="/sales/new" className={buttonClass('secondary')}><PencilLine className="h-4 w-4" aria-hidden="true" /> Enter manually</Link>
-      <Link to="/stock/receive" className={buttonClass('secondary')}><PackagePlus className="h-4 w-4" aria-hidden="true" /> Restock</Link>
+      <Link to="/stock/transfer" className={buttonClass('secondary')}><Truck className="h-4 w-4" aria-hidden="true" /> Load a lorry</Link>
+      <Button variant="secondary" onClick={() => fileInput.current.click()}><Camera className="h-4 w-4" aria-hidden="true" /> Add bill image</Button>
+      <Link to="/sales/new" className={buttonClass()}><ShoppingCart className="h-4 w-4" aria-hidden="true" /> New sale</Link>
     </div>
   );
 
   if (!data) {
-    return <><PageHeader title="Home" subtitle={today} action={billActions} /><PageLoading /></>;
+    return <><PageHeader title="Today" subtitle={today} action={billActions} /><PageLoading /></>;
   }
 
-  const { sales, cheques, due, overdue, stock, owing, photos = [], latePhotos = 0 } = data;
+  const { sales, cheques, due, overdue, stock, owing, locations, customers, stockLoaded, photos = [], latePhotos = 0 } = data;
   const todayKey = localDayKey();
   const monthKey = todayKey.slice(0, 7);
   const dayOf = (sale) => localDayKey(sale.saleDate || sale.createdAt);
@@ -109,18 +135,21 @@ const HomePage = () => {
 
   return (
     <>
-      <PageHeader title="Home" subtitle={today} action={billActions} />
+      <PageHeader title="Today" subtitle={today} action={billActions} />
       {failed && <Alert className="mb-4">Some information could not be loaded, so this page may be incomplete.</Alert>}
 
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <StatStrip>
         <Stat label="Sales today" value={money(sum(salesToday, 'totalAmount'))} note={plural(salesToday.length, 'sale')} />
         <Stat label="Sales this month" value={money(sum(salesMonth, 'totalAmount'))} note={plural(salesMonth.length, 'sale')} />
         <Stat label="To collect" value={money(sum(due, 'balanceDue') + sum(overdue, 'balanceDue'))} note={plural(due.length + overdue.length, 'open bill')} />
         <Stat label="Overdue" value={money(sum(overdue, 'balanceDue'))} note={plural(overdue.length, 'bill')} tone={overdue.length ? 'danger' : 'default'} />
-      </div>
+      </StatStrip>
+
+      {stockLoaded && customers && (stock.length === 0 || customers.length === 0) && <GetStarted hasStock={stock.length > 0} hasCustomers={customers.length > 0} />}
+      {stock.length > 0 && locations.length > 0 && <LoadingBays stock={stock} locations={locations} lowUnder={LOW_STOCK_PIECES} />}
 
       <div className="grid gap-6 lg:grid-cols-5">
-        <div className="lg:col-span-3">
+        <div className="min-w-0 lg:col-span-3">
           <Card title="Needs attention" flush>
             {!hasTasks ? (
               <EmptyState icon={CheckCircle2} title="Nothing needs attention today" />
@@ -141,7 +170,7 @@ const HomePage = () => {
             <p className="mt-3 text-sm text-slate-500">Next cheque to deposit: {cheques.upcoming[0].customer?.name}, {formatDay(cheques.upcoming[0].chequeDate)}.</p>
           )}
         </div>
-        <div className="grid content-start gap-6 lg:col-span-2">
+        <div className="grid min-w-0 content-start gap-6 lg:col-span-2">
           <SalesChart sales={sales} />
           <Card title="Who owes the most" flush>
             {owing.length === 0 ? (

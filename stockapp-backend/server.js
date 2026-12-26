@@ -18,6 +18,7 @@ const paymentRoutes = require('./routes/paymentRoutes');
 const reportRoutes = require('./routes/reportRoutes');
 const billPhotoRoutes = require('./routes/billPhotoRoutes');
 const restockRoutes = require('./routes/restockRoutes');
+const importRoutes = require('./routes/importRoutes');
 
 const app = express();
 
@@ -34,6 +35,10 @@ app.use((req, res, next) => {
 // Enables cross-origin requests from your frontend application.
 // There is no login, so only the app itself may call this API from a browser.
 app.use(cors({ origin: process.env.CORS_ORIGIN || 'http://localhost:3000' }));
+
+// CSV files can have thousands of rows, so this route reads bigger requests than the rest.
+// It has to come before the normal body parser below.
+app.use('/api/imports', express.json({ limit: '10mb' }), importRoutes);
 
 // 3. Body Parsers
 // These built-in Express middlewares parse incoming request bodies.

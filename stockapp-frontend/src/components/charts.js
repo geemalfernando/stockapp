@@ -11,7 +11,7 @@ export const BarChart = ({ data, format = String, emptyTitle = 'Nothing to show 
       <div className="flex h-40 items-end gap-0.5 border-b border-slate-200">
         {data.map((row) => (
           <div key={row.key} className="group relative flex h-full flex-1 items-end hover:bg-slate-100 focus:bg-slate-100" tabIndex={0} aria-label={`${row.label}: ${format(row.value)}`}>
-            <div className="w-full rounded-t bg-brand-500" style={{ height: `${(row.value / peak) * 100}%` }} />
+            <div className="w-full rounded-t-sm bg-brand-600" style={{ height: `${(row.value / peak) * 100}%` }} />
             <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded bg-slate-900 px-2 py-1 text-xs text-white group-hover:block group-focus:block">
               {row.label}: {format(row.value)}
             </div>
@@ -37,7 +37,7 @@ export const RankBars = ({ rows, format = String }) => {
             <span className="truncate text-slate-700">{row.label}</span>
             <span className="tabular whitespace-nowrap font-medium text-slate-900">{format(row.value)}</span>
           </div>
-          <div className="h-1.5 rounded-full bg-slate-100"><div className="h-1.5 rounded-full bg-brand-500" style={{ width: `${(row.value / peak) * 100}%` }} /></div>
+          <div className="h-1.5 rounded-full bg-slate-100"><div className="h-1.5 rounded-full bg-brand-600" style={{ width: `${(row.value / peak) * 100}%` }} /></div>
         </li>
       ))}
     </ul>

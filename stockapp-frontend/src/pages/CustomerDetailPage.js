@@ -6,7 +6,7 @@ import { fetchCustomerReport } from '../api/reports';
 import { BarChart, lastMonths, RankBars } from '../components/charts';
 import CollectPaymentModal from '../components/sales/CollectPaymentModal';
 import CustomerForm from '../components/sales/CustomerForm';
-import { Alert, Badge, Button, Card, EmptyState, Modal, PageHeader, PageLoading, Stat, Table, Td, Th, useToast } from '../components/ui';
+import { Alert, Badge, Button, Card, EmptyState, Modal, PageHeader, PageLoading, Stat, StatStrip, Table, Td, Th, useToast } from '../components/ui';
 import { apiError, formatDay, money, plural } from '../utils/format';
 
 const STATUS = { paid: ['good', 'Paid'], partial: ['warning', 'Part paid'], cheque_pending: ['info', 'Cheque pending'], unpaid: ['danger', 'Unpaid'] };
@@ -34,7 +34,7 @@ const CustomerDetailPage = () => {
   if (!report) return <>{back}{error ? <Alert>{error}</Alert> : <PageLoading />}</>;
 
   const { customer, summary, monthly, topItems, bills, cheques } = report;
-  const contact = [customer.phone, customer.address, customer.outletId && `Outlet ${customer.outletId}`].filter(Boolean).join(' · ');
+  const contact = [customer.phone, customer.address, customer.outletId && `Outlet ${customer.outletId}`].filter(Boolean).join(', ');
 
   return (
     <>
@@ -44,12 +44,12 @@ const CustomerDetailPage = () => {
         subtitle={contact || 'No contact details yet'}
         action={<Button variant="secondary" onClick={() => setEditing(true)}><Pencil className="h-4 w-4" aria-hidden="true" /> Edit</Button>}
       />
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <StatStrip>
         <Stat label="Total bought" value={money(summary.totalSales)} note={plural(summary.billCount, 'bill')} />
         <Stat label="Average bill" value={money(summary.averageBill)} note={summary.lastSale ? `Last ${formatDay(summary.lastSale)}` : 'No bills yet'} />
         <Stat label="Owes" value={money(summary.owed)} note={summary.overdue > 0 ? `${money(summary.overdue)} overdue` : 'Nothing overdue'} tone={summary.overdue > 0 ? 'danger' : 'default'} />
         <Stat label="Cheques not cleared" value={money(summary.chequesPending)} note={summary.bounced ? `${plural(summary.bounced, 'cheque')} bounced before` : 'None bounced'} tone={summary.bounced ? 'warning' : 'default'} />
-      </div>
+      </StatStrip>
       <div className="mb-6 grid gap-6 lg:grid-cols-2">
         <Card title="Bought per month, last 12 months"><BarChart data={lastMonths(monthly, 'total')} format={money} emptyTitle="No sales yet" label="Sales per month" /></Card>
         <Card title="What they buy most">

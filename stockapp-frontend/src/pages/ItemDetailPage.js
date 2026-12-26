@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Pencil } from 'lucide-react';
 import { fetchItemReport, setStockCount, updateItem } from '../api/reports';
 import { BarChart, lastMonths, RankBars } from '../components/charts';
-import { Alert, Badge, Button, Card, EmptyState, Field, Input, Modal, PageHeader, PageLoading, Stat, Table, Td, Th, useToast } from '../components/ui';
+import { Alert, Badge, Button, Card, EmptyState, Field, Input, Modal, PageHeader, PageLoading, Stat, StatStrip, Table, Td, Th, useToast } from '../components/ui';
 import { apiError, formatDay, locationName, money, plural, stockText } from '../utils/format';
 
 const piecesText = (count) => plural(count, 'piece');
@@ -85,18 +85,18 @@ const ItemDetailPage = () => {
   if (!report) return <>{back}{error ? <Alert>{error}</Alert> : <PageLoading />}</>;
 
   const { item, monthly, topCustomers, movements } = report;
-  const details = [item.mrp ? `MRP ${money(item.mrp)}` : 'No MRP', `Sells at ${money(item.price)}`, item.costPrice ? `Cost ${money(item.costPrice)}` : null, `${item.piecesPerCase} per case`].filter(Boolean).join(' · ');
+  const details = [item.mrp ? `MRP ${money(item.mrp)}` : 'No MRP', `Sells at ${money(item.price)}`, item.costPrice ? `Cost ${money(item.costPrice)}` : null, `${item.piecesPerCase} per case`].filter(Boolean).join(', ');
 
   return (
     <>
       {back}
       <PageHeader title={item.name} subtitle={details} action={<Button variant="secondary" onClick={() => setEditing(true)}><Pencil className="h-4 w-4" aria-hidden="true" /> Edit</Button>} />
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <StatStrip>
         <Stat label="In stock" value={piecesText(item.stock)} note={stockText(Math.floor(item.stock / item.piecesPerCase), item.stock % item.piecesPerCase)} tone={item.stock === 0 ? 'danger' : 'default'} />
         <Stat label="Sold" value={piecesText(item.sold)} note={item.lastSold ? `Last ${formatDay(item.lastSold)}` : 'Not sold yet'} />
         <Stat label="Sales value" value={money(item.soldValue)} />
         <Stat label="Received from company" value={piecesText(item.received)} />
-      </div>
+      </StatStrip>
       <div className="mb-6 grid gap-6 lg:grid-cols-3">
         <Card title="Stock by location" flush>
           <ul className="divide-y divide-slate-100">

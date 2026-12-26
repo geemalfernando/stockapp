@@ -1,115 +1,137 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowRight } from 'lucide-react';
-import { fetchInventoryItems, fetchLocations, transferInventory } from '../api/inventory';
-import { Alert, Button, Card, Field, Input, PageHeader, PageLoading, Select, useToast } from '../components/ui';
-import { apiError, locationName, stockText } from '../utils/format';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { ArrowLeftRight, Boxes, Search } from 'lucide-react';
+import { fetchInventoryItems, fetchLocations, transferMany } from '../api/inventory';
+import { isLorry } from '../components/LoadingBays';
+import { Alert, Button, Card, EmptyState, Field, Input, PageHeader, PageLoading, Select, Table, Td, Th, useToast } from '../components/ui';
+import { apiError, locationName, plural, stockText } from '../utils/format';
+
+const countText = (record) => (record ? stockText(Math.floor(record.quantity / record.piecesPerCase), record.quantity % record.piecesPerCase) : '-');
 
 const StockTransferPage = () => {
   const toast = useToast();
+  const [params, setParams] = useSearchParams();
   const [stock, setStock] = useState(null);
   const [locations, setLocations] = useState([]);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [name, setName] = useState('');
-  const [sourceId, setSourceId] = useState('');
-  const [toLocation, setToLocation] = useState('');
-  const [cases, setCases] = useState('');
-  const [pieces, setPieces] = useState('');
+  const [search, setSearch] = useState('');
+  const [amounts, setAmounts] = useState({}); // { itemId: { cases, pieces } }
 
   const load = useCallback(async () => {
     try {
-      const [items, locs] = await Promise.all([fetchInventoryItems(), fetchLocations()]);
+      const [items, places] = await Promise.all([fetchInventoryItems(), fetchLocations()]);
       setStock(items);
-      setLocations(locs);
+      setLocations(places);
     } catch (err) {
       setError(apiError(err, 'Could not load stock.'));
     }
   }, []);
-
   useEffect(() => { load(); }, [load]);
 
-  if (!stock) return <><PageHeader title="Stock transfer" />{error ? <Alert>{error}</Alert> : <PageLoading />}</>;
+  // Usually stock goes from the first store to the first lorry.
+  const valid = (location) => (locations.includes(location) ? location : null);
+  const from = valid(params.get('from')) || locations.find((l) => !isLorry(l) && l !== params.get('to')) || '';
+  const to = valid(params.get('to')) || locations.find((l) => isLorry(l) && l !== from) || locations.find((l) => l !== from) || '';
+  const setRoute = (nextFrom, nextTo) => { setAmounts({}); setError(''); setParams({ from: nextFrom, to: nextTo }, { replace: true }); };
 
-  // Each location holds its own record, so the source record decides the item being moved.
-  const names = [...new Set(stock.map((s) => s.name))].sort((a, b) => a.localeCompare(b));
-  const holdings = stock.filter((s) => s.name === name);
-  const sources = holdings.filter((s) => s.quantity > 0);
-  const source = stock.find((s) => s._id === sourceId);
-  const quantity = source ? (Number(cases) || 0) * source.piecesPerCase + (Number(pieces) || 0) : 0;
-  const tooMany = source && quantity > source.quantity;
+  const here = useMemo(() => (stock || []).filter((record) => record.location === from && record.quantity > 0).sort((a, b) => a.name.localeCompare(b.name)), [stock, from]);
+  const there = useMemo(() => new Map((stock || []).filter((record) => record.location === to).map((record) => [record.name, record])), [stock, to]);
+
+  if (!stock) return <><PageHeader title="Load a lorry" />{error ? <Alert>{error}</Alert> : <PageLoading />}</>;
+
+  const quantityOf = (record) => (Number(amounts[record._id]?.cases) || 0) * record.piecesPerCase + (Number(amounts[record._id]?.pieces) || 0);
+  const lines = here.map((record) => ({ record, quantity: quantityOf(record) })).filter((line) => line.quantity > 0);
+  const tooMany = lines.filter(({ record, quantity }) => quantity > record.quantity);
+  const pieces = lines.reduce((sum, line) => sum + line.quantity, 0);
+  const cases = lines.reduce((sum, { record, quantity }) => sum + Math.floor(quantity / record.piecesPerCase), 0);
+  const shown = here.filter((record) => record.name.toLowerCase().includes(search.trim().toLowerCase()));
+
+  const setAmount = (record, field, value) => setAmounts({ ...amounts, [record._id]: { ...amounts[record._id], [field]: value === '' ? '' : Math.max(0, parseInt(value, 10) || 0) } });
+  const fillAll = () => setAmounts(Object.fromEntries(here.map((record) => [record._id, { cases: Math.floor(record.quantity / record.piecesPerCase), pieces: record.quantity % record.piecesPerCase }])));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setSaving(true);
     try {
-      await transferInventory({ itemId: source._id, fromLocation: source.location, toLocation, quantity });
-      toast(`Moved ${quantity} pieces of ${source.name} to ${locationName(toLocation)}.`);
-      setName('');
-      setSourceId('');
-      setToLocation('');
-      setCases('');
-      setPieces('');
+      await transferMany({ fromLocation: from, toLocation: to, lines: lines.map(({ record, quantity }) => ({ itemId: record._id, quantity })) });
+      toast(`Moved ${plural(lines.length, 'item')} from ${locationName(from)} to ${locationName(to)}.`);
+      setAmounts({});
+      setSearch('');
       await load();
     } catch (err) {
-      setError(apiError(err, 'Could not transfer this stock.'));
+      setError(apiError(err, 'Could not move this stock. Nothing was moved.'));
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <>
-      <PageHeader title="Stock transfer" subtitle="Move stock between your stores and lorries." />
-      <div className="grid items-start gap-6 lg:grid-cols-3">
-        <Card title="Transfer" className="lg:col-span-2">
-          <form onSubmit={handleSubmit} className="grid gap-4">
-            {error && <Alert>{error}</Alert>}
-            <Field label="Item">
-              <Select value={name} onChange={(e) => { setName(e.target.value); setSourceId(''); setToLocation(''); setCases(''); setPieces(''); }} required>
-                <option value="">Select an item</option>
-                {names.map((n) => <option key={n} value={n}>{n}</option>)}
-              </Select>
-            </Field>
-            <div className="grid items-end gap-3 sm:grid-cols-[1fr_auto_1fr]">
-              <Field label="From">
-                <Select value={sourceId} disabled={!name} onChange={(e) => { setSourceId(e.target.value); setToLocation(''); }} required>
-                  <option value="">{name && sources.length === 0 ? 'Out of stock' : 'Select location'}</option>
-                  {sources.map((s) => <option key={s._id} value={s._id}>{locationName(s.location)} ({stockText(s.cases, s.pieces)})</option>)}
-                </Select>
-              </Field>
-              <ArrowRight className="mb-3 hidden h-4 w-4 text-slate-400 sm:block" aria-hidden="true" />
-              <Field label="To">
-                <Select value={toLocation} disabled={!source} onChange={(e) => setToLocation(e.target.value)} required>
-                  <option value="">Select location</option>
-                  {locations.filter((loc) => loc !== source?.location).map((loc) => <option key={loc} value={loc}>{locationName(loc)}</option>)}
-                </Select>
-              </Field>
+    <form onSubmit={handleSubmit}>
+      <PageHeader title="Load a lorry" subtitle="Move many items at once, out to a lorry in the morning or back to the store in the evening." />
+      <Card className="mb-6">
+        <div className="grid items-end gap-3 sm:grid-cols-[1fr_auto_1fr]">
+          <Field label="From">
+            <Select value={from} onChange={(e) => setRoute(e.target.value, e.target.value === to ? from : to)}>
+              {locations.map((location) => <option key={location} value={location}>{locationName(location)}</option>)}
+            </Select>
+          </Field>
+          <Button variant="secondary" aria-label="Swap from and to" onClick={() => setRoute(to, from)}><ArrowLeftRight className="h-4 w-4" aria-hidden="true" /> <span className="sm:hidden">Swap</span></Button>
+          <Field label="To">
+            <Select value={to} onChange={(e) => setRoute(e.target.value === from ? to : from, e.target.value)}>
+              {locations.map((location) => <option key={location} value={location}>{locationName(location)}</option>)}
+            </Select>
+          </Field>
+        </div>
+      </Card>
+
+      {here.length === 0 ? (
+        <Card flush><EmptyState icon={Boxes} title={`${locationName(from)} is empty`}>Choose another place to move stock from.</EmptyState></Card>
+      ) : (
+        <>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="relative w-full sm:max-w-xs">
+              <Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" aria-hidden="true" />
+              <Input className="pl-9" placeholder="Search item" aria-label="Search item" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
             </div>
-            <div className="grid grid-cols-2 gap-3 sm:max-w-sm">
-              <Field label="Cases"><Input type="number" min="0" disabled={!source} value={cases} onChange={(e) => setCases(e.target.value)} placeholder="0" /></Field>
-              <Field label="Pieces"><Input type="number" min="0" disabled={!source} value={pieces} onChange={(e) => setPieces(e.target.value)} placeholder="0" /></Field>
+            <span className="flex gap-2">
+              <Button variant="secondary" onClick={fillAll}>Fill in everything</Button>
+              <Button variant="ghost" disabled={lines.length === 0} onClick={() => setAmounts({})}>Clear</Button>
+            </span>
+          </div>
+          <Card flush>
+            {shown.length === 0 ? <EmptyState title="No items match" /> : (
+              <Table>
+                <thead><tr><Th>Item</Th><Th className="hidden sm:table-cell">At {locationName(from)}</Th><Th className="hidden sm:table-cell">At {locationName(to)}</Th><Th>Cases</Th><Th>Pieces</Th></tr></thead>
+                <tbody>
+                  {shown.map((record) => {
+                    const quantity = quantityOf(record);
+                    const over = quantity > record.quantity;
+                    return (
+                      <tr key={record._id} className={quantity > 0 ? 'bg-brand-50' : ''}>
+                        <Td className="sm:min-w-[200px]"><span className="font-medium">{record.name}</span><div className="text-xs text-slate-500">{record.piecesPerCase} per case<span className="tabular block sm:hidden">{countText(record)} here</span></div></Td>
+                        <Td className="tabular hidden whitespace-nowrap sm:table-cell">{countText(record)}</Td>
+                        <Td className="tabular hidden whitespace-nowrap text-slate-600 sm:table-cell">{countText(there.get(record.name))}</Td>
+                        <Td className="!px-2 sm:!px-4"><Input className="!h-10 !w-16 sm:!w-20" type="number" min="0" placeholder="0" aria-label={`Cases of ${record.name}`} value={amounts[record._id]?.cases ?? ''} onChange={(e) => setAmount(record, 'cases', e.target.value)} />{over && <div className="mt-1 text-xs text-red-700">Only {countText(record)} here</div>}</Td>
+                        <Td className="!px-2 sm:!px-4"><Input className="!h-10 !w-16 sm:!w-20" type="number" min="0" placeholder="0" aria-label={`Pieces of ${record.name}`} value={amounts[record._id]?.pieces ?? ''} onChange={(e) => setAmount(record, 'pieces', e.target.value)} /></Td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </Table>
+            )}
+          </Card>
+          <div className="sticky bottom-0 z-10 -mx-4 mt-4 border-t-4 border-signal-400 bg-white px-4 py-3 shadow-[0_-4px_12px_rgba(10,31,56,0.08)] sm:mx-0 sm:px-5">
+            {error && <Alert className="mb-3">{error}</Alert>}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="tabular text-sm text-slate-700">{lines.length === 0 ? 'Type how much to move next to each item.' : `${plural(lines.length, 'item')}, ${plural(cases, 'full case')}, ${plural(pieces, 'piece')} in total`}</p>
+              <Button type="submit" size="lg" busy={saving} disabled={lines.length === 0 || tooMany.length > 0}>Move to {locationName(to)}</Button>
             </div>
-            {tooMany && <Alert>Only {stockText(source.cases, source.pieces)} available at {locationName(source.location)}.</Alert>}
-            <div><Button type="submit" busy={saving} disabled={!source || !toLocation || quantity < 1 || tooMany}>Transfer {quantity > 0 ? `${quantity} pieces` : 'stock'}</Button></div>
-          </form>
-        </Card>
-        <Card title={name ? `${name} by location` : 'Stock by location'} flush>
-          {!name ? (
-            <p className="px-5 py-4 text-sm text-slate-500">Choose an item to see where it is.</p>
-          ) : (
-            <ul className="divide-y divide-slate-100">
-              {holdings.map((s) => (
-                <li key={s._id} className="flex items-center justify-between px-5 py-2.5 text-sm">
-                  <span className="text-slate-700">{locationName(s.location)}</span>
-                  <span className="tabular font-medium">{stockText(s.cases, s.pieces)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      </div>
-    </>
+          </div>
+        </>
+      )}
+    </form>
   );
 };
 

@@ -63,94 +63,110 @@ exports.addItemToStock = async (req, res, next) => {
 */
 
 
-// Transfer inventory between locations
+const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
+
+// quantity, cases and pieces must always change together. The model works quantity out
+// again from cases and pieces on save, so changing only quantity gets undone.
+const setQuantity = (record, quantity) => {
+  record.quantity = quantity;
+  record.cases = Math.floor(quantity / record.piecesPerCase);
+  record.pieces = quantity % record.piecesPerCase;
+};
+
+const checkLocations = (fromLocation, toLocation) => {
+  const valid = InventoryItem.schema.path('location').enumValues;
+  if (!valid.includes(fromLocation) || !valid.includes(toLocation)) {
+    throw fail(`Invalid location provided. Valid locations are: ${valid.join(', ')}`);
+  }
+  if (fromLocation === toLocation) throw fail('Source and destination locations cannot be the same.');
+};
+
+// Takes pieces off one location and puts the same pieces on the other one.
+const moveStock = async ({ itemId, fromLocation, toLocation, quantity }, session) => {
+  if (!mongoose.isValidObjectId(itemId)) throw fail('Item not found.', 404);
+  if (!Number.isInteger(quantity) || quantity < 1) throw fail('Enter a whole number of pieces, at least 1.');
+
+  const source = await InventoryItem.findOne({ _id: itemId, location: fromLocation }).session(session);
+  if (!source) throw fail(`Item not found at source location "${fromLocation}".`, 404);
+  if (source.quantity < quantity) {
+    throw fail(`Insufficient stock at "${fromLocation}" for item "${source.name}". Available: ${source.quantity}, Requested: ${quantity}`);
+  }
+
+  let destination = await InventoryItem.findOne({ name: source.name, location: toLocation }).session(session);
+  if (destination && destination.piecesPerCase !== source.piecesPerCase) {
+    throw fail(`Cannot transfer item "${source.name}" because pieces per case does not match at destination.`);
+  }
+  if (!destination) {
+    destination = new InventoryItem({
+      name: source.name,
+      price: source.price,
+      mrp: source.mrp,
+      costPrice: source.costPrice,
+      quantity: 0,
+      cases: 0,
+      pieces: 0,
+      piecesPerCase: source.piecesPerCase,
+      location: toLocation,
+    });
+  }
+
+  setQuantity(source, source.quantity - quantity);
+  setQuantity(destination, destination.quantity + quantity);
+  await source.save({ session });
+  await destination.save({ session });
+  return { source, destination };
+};
+
+// Move one item between locations
 exports.transferInventory = async (req, res, next) => {
   const session = await mongoose.startSession();
-  session.startTransaction();
-
   try {
     const { itemId, fromLocation, toLocation, quantity } = req.body;
-
-    // --- Validations ---
-    if (!itemId || !fromLocation || !toLocation || quantity === undefined || quantity < 1) {
-      const error = new Error('Missing required fields: itemId, fromLocation, toLocation, quantity.');
-      error.statusCode = 400; throw error;
+    if (!itemId || !fromLocation || !toLocation || quantity === undefined) {
+      throw fail('Missing required fields: itemId, fromLocation, toLocation, quantity.');
     }
-    const validLocations = InventoryItem.schema.path('location').enumValues;
-    if (!validLocations.includes(fromLocation) || !validLocations.includes(toLocation)) {
-        const error = new Error(`Invalid location provided. Valid locations are: ${validLocations.join(', ')}`);
-        error.statusCode = 400; throw error;
-    }
-    if (fromLocation === toLocation) {
-        const error = new Error('Source and destination locations cannot be the same.');
-        error.statusCode = 400; throw error;
-    }
-
-    // --- Find and Deduct from Source Location ---
-    const sourceItem = await InventoryItem.findOne({ _id: itemId, location: fromLocation }).session(session);
-    if (!sourceItem) {
-      const error = new Error(`Item not found at source location "${fromLocation}".`);
-      error.statusCode = 404; throw error;
-    }
-    if (sourceItem.quantity < quantity) {
-      const error = new Error(`Insufficient stock at "${fromLocation}" for item "${sourceItem.name}". Available: ${sourceItem.quantity}, Requested: ${quantity}`);
-      error.statusCode = 400; throw error;
-    }
-    sourceItem.quantity -= quantity;
-    await sourceItem.save({ session });
-
-    // --- Find or Add to Destination Location ---
-    // Look for an item with the same name at the destination location
-    let destinationItem = await InventoryItem.findOne({ name: sourceItem.name, location: toLocation }).session(session);
-    if (destinationItem) {
-      destinationItem.quantity += quantity;
-      if (destinationItem.piecesPerCase !== sourceItem.piecesPerCase) {
-        const error = new Error(`Cannot transfer item "${sourceItem.name}" because pieces per case does not match at destination.`);
-        error.statusCode = 400; throw error;
-      }
-      destinationItem.cases = Math.floor(destinationItem.quantity / destinationItem.piecesPerCase);
-      destinationItem.pieces = destinationItem.quantity % destinationItem.piecesPerCase;
-      await destinationItem.save({ session });
-    } else {
-      // Create new entry at destination location with new ID
-      destinationItem = await InventoryItem.create([{
-        name: sourceItem.name,
-        price: sourceItem.price,
-        quantity: quantity,
-        cases: Math.floor(quantity / sourceItem.piecesPerCase),
-        pieces: quantity % sourceItem.piecesPerCase,
-        piecesPerCase: sourceItem.piecesPerCase,
-        location: toLocation,
-      }], { session });
-      destinationItem = destinationItem[0]; // Extract from array returned by create with session
-    }
-
-    sourceItem.cases = Math.floor(sourceItem.quantity / sourceItem.piecesPerCase);
-    sourceItem.pieces = sourceItem.quantity % sourceItem.piecesPerCase;
-    await sourceItem.save({ session });
-
-    await session.commitTransaction();
-    session.endSession();
-
+    checkLocations(fromLocation, toLocation);
+    let moved;
+    await session.withTransaction(async () => {
+      moved = await moveStock({ itemId, fromLocation, toLocation, quantity }, session);
+    });
     res.status(200).json({
       success: true,
       message: 'Inventory transferred successfully',
       data: {
-        itemId: itemId,
-        fromLocation: {
-          location: fromLocation,
-          quantity: sourceItem.quantity
-        },
-        toLocation: {
-          location: toLocation,
-          quantity: destinationItem.quantity
-        }
+        itemId,
+        fromLocation: { location: fromLocation, quantity: moved.source.quantity },
+        toLocation: { location: toLocation, quantity: moved.destination.quantity },
+      },
+    });
+  } catch (error) {
+    next(error);
+  } finally {
+    session.endSession();
+  }
+};
+
+// Move many items in one go, like loading a lorry in the morning.
+// If one line fails, nothing moves at all.
+exports.transferMany = async (req, res, next) => {
+  const session = await mongoose.startSession();
+  try {
+    const { fromLocation, toLocation, lines } = req.body;
+    checkLocations(fromLocation, toLocation);
+    if (!Array.isArray(lines) || lines.length === 0) throw fail('Add at least one item to move.');
+    if (new Set(lines.map((line) => String(line.itemId))).size !== lines.length) throw fail('Each item can only be listed once.');
+    let pieces = 0;
+    await session.withTransaction(async () => {
+      pieces = 0;
+      for (const line of lines) {
+        await moveStock({ itemId: line.itemId, fromLocation, toLocation, quantity: line.quantity }, session);
+        pieces += line.quantity;
       }
     });
-
+    res.status(200).json({ success: true, data: { items: lines.length, pieces } });
   } catch (error) {
-    await session.abortTransaction();
-    session.endSession();
     next(error);
+  } finally {
+    session.endSession();
   }
 };
