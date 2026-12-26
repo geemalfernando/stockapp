@@ -45,17 +45,15 @@ const CustomerSchema = new mongoose.Schema({
   timestamps: true
 });
 
-CustomerSchema.index({ email: 1 }); // Index email for faster lookups
 
 // Pre-save hook to convert empty strings to undefined
-CustomerSchema.pre('save', function(next) {
+CustomerSchema.pre('save', function() {
   if (this.email === '' || this.email === null) {
     this.email = undefined;
   }
   if (this.phone === '' || this.phone === null) {
     this.phone = undefined;
   }
-  next();
 });
 
 module.exports = mongoose.model('Customer', CustomerSchema);

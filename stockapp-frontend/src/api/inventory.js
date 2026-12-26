@@ -1,5 +1,5 @@
 // src/api/inventory.js
-import apiClient from '../api/ api'; // Correct path
+import apiClient from './client'; // Correct path
 
 export const fetchInventoryItems = async () => {
   try {

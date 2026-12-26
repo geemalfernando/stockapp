@@ -46,7 +46,7 @@ router.patch('/:id/status', async (req, res, next) => {
     if (allowedFrom.length === 0) throw Object.assign(new Error('Invalid status.'), { statusCode: 400 });
     const update = { status, ...(status === 'pending' && { decidedAt: new Date() }), ...(status === 'rejected' && { decidedAt: new Date() }) };
     const photo = mongoose.isValidObjectId(req.params.id)
-      ? await BillPhoto.findOneAndUpdate({ _id: req.params.id, status: { $in: allowedFrom } }, update, { new: true }).select('-image -sha256')
+      ? await BillPhoto.findOneAndUpdate({ _id: req.params.id, status: { $in: allowedFrom } }, update, { returnDocument: 'after' }).select('-image -sha256')
       : null;
     if (!photo) throw Object.assign(new Error('This photo cannot be changed.'), { statusCode: 409 });
     // An accepted photo goes to the folder straight away.

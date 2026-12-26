@@ -103,7 +103,7 @@ exports.updateCustomer = async (req, res, next) => {
     if (outletId !== undefined) updateData.outletId = outletId;
 
     const updatedCustomer = await Customer.findByIdAndUpdate(customerId, updateData, {
-      new: true,
+      returnDocument: 'after',
       runValidators: true,
     });
 

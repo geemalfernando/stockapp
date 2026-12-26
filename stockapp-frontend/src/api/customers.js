@@ -1,5 +1,5 @@
 // src/api/customers.js
-import apiClient from '../api/ api'; // Correct path to your apiClient
+import apiClient from './client'; // Correct path to your apiClient
 
 export const fetchCustomers = async () => {
   try {

@@ -1,5 +1,5 @@
 // src/api/reports.js
-import apiClient from '../api/ api';
+import apiClient from './client';
 
 const data = async (request) => (await request).data.data;
 
